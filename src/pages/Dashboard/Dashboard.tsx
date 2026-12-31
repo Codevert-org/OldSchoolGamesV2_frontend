@@ -1,5 +1,5 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useCallback, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { AppContext } from "../../contexts";
 import WsContext from "../../contexts/wsContext";
 import { type IUser, type IUserEventData } from "../../interfaces/events/IUsers";
@@ -31,6 +31,12 @@ export function Dashboard() {
     setTimeout(() => setNotifications((prev) => prev.filter((n) => n.id !== id)), 5000);
   }, []);
 
+  const handleDisconnected = useEffectEvent((userId: number) => {
+    const pseudo = userList.find(u => u.id === userId)?.pseudo;
+    setUserList((prev) => prev.filter(u => u.id !== userId));
+    if(pseudo) pushNotification(`${pseudo} vient de se déconnecter`);
+  });
+
   useEffect(() => {
     socket?.on("connect", () => {
       console.log("WS connected");
@@ -61,13 +67,7 @@ export function Dashboard() {
         //TODO: if invitation exists toward this user, update it
       }
       if(data.eventType === 'disconnected') {
-        const userId = data.user as number;
-        let pseudoToNotify: string | undefined;
-        setUserList((prev) => {
-          pseudoToNotify = prev.find(u => u.id === userId)?.pseudo;
-          return prev.filter(u => u.id !== userId);
-        });
-        if(pseudoToNotify) pushNotification(`${pseudoToNotify} vient de se déconnecter`);
+        handleDisconnected(data.user as number);
       }
       if(data.eventType === 'registered') {
         const userData = data.user as IUser;
