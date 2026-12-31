@@ -42,6 +42,10 @@ h1 {
   opacity: 1;
 }
 
+.profile-page .server-error {
+  text-align: center;
+}
+
 .avatar-preview {
   width: 100%;
   display: flex;

@@ -1,11 +1,12 @@
 import './Profile.css';
 import '../../components/LoginForm/loginForm.css';
 import '../../assets/icons/icons.css';
-import { useContext, useRef, useState } from 'react';
+import { useContext, useState, type SubmitEvent } from 'react';
 import { AppContext } from '../../contexts';
 import { Box, Button, CropperModal, FormLine, PasswordCriteria, PseudoField } from '../../components';
 import { usePseudoField } from '../../hooks/usePseudoField';
 import { fetchUpdateUser } from '../../services/users.service';
+import type { IApiError } from '../../interfaces/IApiError';
 import type { IUserResponse } from '../../interfaces/IUserResponse';
 import { toAvatarFile } from '../../utils/avatarFile';
 import { validatePassword } from '../../utils/validation';
@@ -15,7 +16,7 @@ export function Profile() {
   const [croppedImage, setCroppedImage] = useState<string>('');
   const [isCropperOpen, setIsCropperOpen] = useState<boolean>(false);
   const [isPasswordChangeOpen, setIsPasswordChangeOpen] = useState<boolean>(false);
-  const formRef = useRef(null);
+  const [errorMessage, setErrorMessage] = useState<string>('');
   const user = appContext.appState.user;
 
   const pseudoField = usePseudoField(user?.pseudo);
@@ -33,7 +34,13 @@ export function Profile() {
     || (newPasswordRulesValid && newPasswordConfirmValid);
   const formValid = pseudoField.isValid && passwordSectionValid;
 
-  const handleSubmit = async (formData: FormData) => {
+  // onSubmit plutôt que action : React viderait le formulaire même après un refus du serveur
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    setErrorMessage('');
+
     if (!isPasswordChangeOpen) {
       formData.delete('oldPassword');
       formData.delete('newPassword');
@@ -54,13 +61,15 @@ export function Profile() {
         ...prev,
         user: { ...prev.user!, avatarUrl: response.avatarUrl },
       }));
+      form.reset();
+      setIsPasswordChangeOpen(false);
       setCroppedImage('');
       setNewPassword('');
       setNewPasswordTouched(false);
       setNewPasswordConfirm('');
       pseudoField.reset();
-    } catch {
-      // server error — out of scope for this story
+    } catch (e) {
+      setErrorMessage((e as IApiError).message);
     }
   };
 
@@ -75,13 +84,14 @@ export function Profile() {
       <div className="profile-page">
         <h1>profil</h1>
         <Box>
-          <form ref={formRef} action={handleSubmit} className={isPasswordChangeOpen ? 'expanded' : ''} noValidate>
+          <form onSubmit={handleSubmit} className={isPasswordChangeOpen ? 'expanded' : ''} noValidate>
             <PseudoField field={pseudoField} />
             <label htmlFor="changePassword">Changement de mot de passe ?</label>
             <input
               type="checkbox"
               id="changePassword"
               className="changePassword"
+              checked={isPasswordChangeOpen}
               onChange={(e) => setIsPasswordChangeOpen(e.target.checked)}
             />
             <div className="expandable">
@@ -139,6 +149,7 @@ export function Profile() {
             <Button type="submit" label="Valider" disabled={!formValid} />
           </form>
         </Box>
+        {errorMessage && <div className="server-error">{errorMessage}</div>}
       </div>
     </>
   );
