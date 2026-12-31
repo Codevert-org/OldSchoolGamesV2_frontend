@@ -7,23 +7,16 @@ import { Box } from '../Box/Box';
 type HeaderProps = Readonly<{ ioClose?: () => void }>;
 
 export function Header({ ioClose }: HeaderProps) {
-  useEffect(() => {
-    const documentElement = document.querySelector('html');
-    
-    if (menu.current && documentElement) {
-      document.addEventListener('click', (e) => {
-        if (menu.current !== null && !(menu.current.contains(e.target as Node))) {
-          menu.current.classList.remove("expanded");
-        }
-      });
-    }
-    return () => {
-      documentElement!.removeEventListener('click', () => {});
-      
-    };
-  })
   const menu = useRef<HTMLDivElement>(null);
-  
+
+  useEffect(() => {
+    const closeOnOutsideClick = (e: MouseEvent) => {
+      if (!menu.current?.contains(e.target as Node)) menu.current?.classList.remove('expanded');
+    };
+    document.addEventListener('click', closeOnOutsideClick);
+    return () => document.removeEventListener('click', closeOnOutsideClick);
+  }, []);
+
   const appContext = useContext(AppContext);
   const logOut = () => {
     localStorage.clear();
@@ -33,17 +26,9 @@ export function Header({ ioClose }: HeaderProps) {
     }
   }
 
+  const collapseMenu = () => menu.current?.classList.remove('expanded');
+  const toggleMenu = () => menu.current?.classList.toggle('expanded');
 
-  const collapseMenu = () => {
-    if(menu.current) {
-      menu.current.classList.remove("expanded");
-    }
-  }
-  const toggleMenu = () => {
-    if(menu.current) {
-      menu.current.classList.toggle("expanded");
-    }
-  }
   return (
     <header>
       <h1><Link to='/'>OldSchoolGames</Link></h1>
