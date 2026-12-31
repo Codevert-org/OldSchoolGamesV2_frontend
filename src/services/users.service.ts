@@ -9,19 +9,6 @@ export async function checkPseudoAvailable(pseudo: string): Promise<boolean> {
   return json.available === true;
 }
 
-export async function fetchMe() {
-  const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/users/me`,
-    {
-      headers: {
-        'Authorization': `Bearer ${localStorage.getItem('accessToken')}`,
-        'Access-Control-Allow-Origin': import.meta.env.VITE_BACKEND_URL
-      }
-    }
-  )
-  await checkResponse(response);
-  return await response.json();
-}
-
 export type StatsPeriod = 'week' | 'month' | 'year';
 
 export interface IGameStats {
