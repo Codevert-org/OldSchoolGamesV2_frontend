@@ -37,6 +37,14 @@ const sentForm = () => Object.fromEntries(vi.mocked(fetchUpdateUser).mock.calls[
 const type = (label: RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
+const passwordCheckbox = () => screen.getByLabelText(/changement de mot de passe/i);
+const openPasswordSection = () => fireEvent.click(passwordCheckbox());
+function fillPasswords() {
+  type(/mot de passe actuel/i, 'Old1234!');
+  type(/nouveau mot de passe/i, PASSWORD);
+  type(/confirmez/i, PASSWORD);
+}
+
 describe('Profile', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -121,13 +129,35 @@ describe('Profile', () => {
     expect(avatar.type).toBe('image/png');
   });
 
-  it('should keep the changes when the server refuses them', async () => {
-    vi.mocked(fetchUpdateUser).mockRejectedValue({ message: 'Mot de passe incorrect' });
+  it('should close the password section once saved', async () => {
+    vi.mocked(fetchUpdateUser).mockResolvedValue({ id: 1, pseudo: 'Alice', avatarUrl: 'old.png' });
+    openPasswordSection();
+    fillPasswords();
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(passwordCheckbox()).not.toBeChecked());
+    expect(document.querySelector('form')).not.toHaveClass('expanded');
+    expect(screen.getByLabelText(/mot de passe actuel/i)).toHaveValue('');
+
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(fetchUpdateUser).toHaveBeenCalledTimes(2));
+    expect(Object.fromEntries(vi.mocked(fetchUpdateUser).mock.calls[1][0])).not.toHaveProperty('oldPassword');
+  });
+
+  it('should show why the server refused and keep the changes', async () => {
+    vi.mocked(fetchUpdateUser).mockRejectedValueOnce({ message: "L'ancien mot de passe est incorrect" });
     fireEvent.click(screen.getByRole('button', { name: /avatar/i }));
     fireEvent.click(screen.getByRole('button', { name: 'crop' }));
+    openPasswordSection();
+    fillPasswords();
     fireEvent.click(submitButton());
-    await waitFor(() => expect(fetchUpdateUser).toHaveBeenCalled());
+
+    expect(await screen.findByText("L'ancien mot de passe est incorrect")).toBeInTheDocument();
     expect(screen.getByAltText('new avatar')).toBeInTheDocument();
     expect(screen.getByAltText('actual avatar')).toHaveAttribute('src', expect.stringContaining('old.png'));
+    expect(passwordCheckbox()).toBeChecked();
+    expect(screen.getByLabelText(/nouveau mot de passe/i)).toHaveValue(PASSWORD);
+
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(screen.queryByText("L'ancien mot de passe est incorrect")).not.toBeInTheDocument());
   });
 });
