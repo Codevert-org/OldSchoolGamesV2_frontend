@@ -257,6 +257,8 @@ describe('LoginForm — field feedback', () => {
     fill(/pseudo/i, 'Bob');
     const message = await screen.findByText('Pseudo déjà utilisé', {}, { timeout: 3000 });
     expect(wrapperOf(/pseudo/i)).toHaveClass('field-error');
+    fireEvent(message, new Event('webkitAnimationEnd', { bubbles: true }));
+    expect(message).toHaveTextContent('Pseudo déjà utilisé');
 
     fill(/pseudo/i, '');
     expect(wrapperOf(/pseudo/i)).not.toHaveClass('field-error');

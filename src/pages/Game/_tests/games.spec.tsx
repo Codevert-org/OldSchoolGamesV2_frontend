@@ -26,11 +26,12 @@ function mockSocket() {
 
 let socket: ReturnType<typeof mockSocket>;
 
-function renderGame(Game: () => React.ReactNode, roomName: string | null = ROOM) {
+function renderGame(Game: () => React.ReactNode, roomName: string | null = ROOM, isConnected = true) {
+  const ws = isConnected ? { Socket: socket as unknown as Socket, ioClose: vi.fn() } : null;
   const user = { id: 1, pseudo: 'Alice', avatarUrl: null };
   return render(
     <AppContext.Provider value={{ appState: { accessToken: '', user }, setAppState: vi.fn() }}>
-      <WsContext.Provider value={{ Socket: socket as unknown as Socket, ioClose: vi.fn() }}>
+      <WsContext.Provider value={ws}>
         <MemoryRouter initialEntries={[{ pathname: '/game', state: { roomName } }]}>
           <Routes>
             <Route path="/" element={<p>Dashboard</p>} />
@@ -84,6 +85,23 @@ describe.each([
     renderGame(Game);
     fireEvent.click(cell('c21'));
     expect(socket.emit).toHaveBeenCalledWith('game', { eventType: 'play', roomName: ROOM, ...move });
+  });
+
+  it('should show an empty board without a connection', () => {
+    renderGame(Game, ROOM, false);
+    fireEvent.click(cell('c21'));
+    expect(turn()).toBe('');
+    expect(socket.emit).not.toHaveBeenCalled();
+  });
+
+  it('should keep the current state when the server sends less than expected', () => {
+    renderGame(Game);
+    socket.receive('getGameData', { turn: 'Bob', cells: {} });
+    socket.receive('play', {});
+    socket.receive('reload', {});
+    expect(turn()).toBe('À Bob de jouer');
+    expect(isReloadOpen()).toBe(false);
+    expect(screen.getByRole('button', { name: /rejouer/i })).toBeInTheDocument();
   });
 
   it('should show the error sent by the server', () => {
