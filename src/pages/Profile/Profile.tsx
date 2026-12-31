@@ -1,58 +1,14 @@
 import './Profile.css';
 import '../../components/LoginForm/loginForm.css';
 import '../../assets/icons/icons.css';
-import { useCallback, useContext, useRef, useState, type ChangeEvent } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { AppContext } from '../../contexts';
-import { Box, Button, CropperModal, FormLine } from '../../components';
-import { checkPseudoAvailable, fetchUpdateUser } from '../../services/users.service';
+import { Box, Button, CropperModal, FormLine, PasswordCriteria, PseudoField } from '../../components';
+import { usePseudoField } from '../../hooks/usePseudoField';
+import { fetchUpdateUser } from '../../services/users.service';
 import type { IUserResponse } from '../../interfaces/IUserResponse';
-import { extension } from '../../utils/constants/extensions';
-import { validatePassword, createPseudoChecker } from '../../utils/validation';
-import ValidIcon from '../../assets/icons/ValidIcon';
-import InvalidIcon from '../../assets/icons/InvalidIcon';
-
-type PseudoStatus = 'idle' | 'checking' | 'available' | 'taken';
-type ErrorState = { text: string; phase: 'visible' | 'exiting' } | null;
-
-function useFieldError() {
-  const [error, setError] = useState<ErrorState>(null);
-  const show = (text: string) => setError({ text, phase: 'visible' });
-  const dismiss = () => setError((prev) => prev ? { ...prev, phase: 'exiting' } : null);
-  const clear = () => setError(null);
-  return { error, show, dismiss, clear };
-}
-
-function FieldError({ error, onClear }: Readonly<{ error: ErrorState; onClear: () => void }>) {
-  return (
-    <div className={`collapsible${error ? ' collapsible--open' : ''}`}>
-      <div
-        className={`error-message${error?.phase === 'exiting' ? ' error-message--exit' : ''}`}
-        onAnimationEnd={() => { if (error?.phase === 'exiting') onClear(); }}
-      >
-        {error?.text}
-      </div>
-    </div>
-  );
-}
-
-function pseudoWrapperClass(status: PseudoStatus): string {
-  if (status === 'taken') return 'field-wrapper field-error';
-  if (status === 'available') return 'field-wrapper field-valid';
-  return 'field-wrapper';
-}
-
-function criterionClass(ok: boolean, touched: boolean): string {
-  if (!touched) return 'criterion-neutral';
-  return ok ? 'criterion-ok' : 'criterion-ko';
-}
-
-const PASSWORD_CRITERIA = [
-  { key: 'length',    label: '8–16 characters' },
-  { key: 'uppercase', label: 'Uppercase' },
-  { key: 'lowercase', label: 'Lowercase' },
-  { key: 'digit',     label: 'Number' },
-  { key: 'special',   label: 'Special character' },
-] as const;
+import { toAvatarFile } from '../../utils/avatarFile';
+import { validatePassword } from '../../utils/validation';
 
 export function Profile() {
   const appContext = useContext(AppContext);
@@ -62,45 +18,20 @@ export function Profile() {
   const formRef = useRef(null);
   const user = appContext.appState.user;
 
-  // Pseudo
-  const [pseudo, setPseudo] = useState(user?.pseudo ?? '');
-  const [pseudoStatus, setPseudoStatus] = useState<PseudoStatus>('idle');
-  const pseudoError = useFieldError();
-  const pseudoChecker = useRef(createPseudoChecker(checkPseudoAvailable));
+  const pseudoField = usePseudoField(user?.pseudo);
 
   // Password
   const [newPassword, setNewPassword] = useState('');
   const [newPasswordTouched, setNewPasswordTouched] = useState(false);
   const [newPasswordConfirm, setNewPasswordConfirm] = useState('');
 
-  const handlePseudoChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    setPseudo(value);
-    setPseudoStatus('idle');
-    pseudoError.clear();
-    if (value === user?.pseudo || value.length < 2) return;
-    setPseudoStatus('checking');
-    pseudoChecker.current(value, (available) => {
-      if (available) {
-        setPseudoStatus('available');
-        pseudoError.dismiss();
-      } else {
-        setPseudoStatus('taken');
-        pseudoError.show('Pseudo déjà utilisé');
-      }
-    });
-  }, [user?.pseudo, pseudoError]);
-
-  const pwResult = validatePassword(newPassword);
-  const newPasswordRulesValid = Object.values(pwResult).every(Boolean);
+  const newPasswordRulesValid = Object.values(validatePassword(newPassword)).every(Boolean);
   const newPasswordConfirmValid = newPassword === newPasswordConfirm && newPasswordConfirm.length > 0;
 
-  const pseudoChanged = pseudo !== user?.pseudo;
-  const pseudoValid = !pseudoChanged || (pseudo.length >= 2 && pseudoStatus === 'available');
   const passwordSectionValid = !isPasswordChangeOpen
     || newPassword.length === 0
     || (newPasswordRulesValid && newPasswordConfirmValid);
-  const formValid = pseudoValid && passwordSectionValid;
+  const formValid = pseudoField.isValid && passwordSectionValid;
 
   const handleSubmit = async (formData: FormData) => {
     if (!isPasswordChangeOpen) {
@@ -110,15 +41,7 @@ export function Profile() {
     }
 
     if (croppedImage) {
-      const blob = await fetch(croppedImage).then((r) => r.blob());
-      const mimeType = croppedImage.substring(
-        croppedImage.indexOf(':') + 1,
-        croppedImage.indexOf(';'),
-      );
-      const file = new File([blob], `avatar.${extension[mimeType]}`, {
-        type: mimeType || 'image/png',
-      });
-      formData.set('avatar', file);
+      formData.set('avatar', await toAvatarFile(croppedImage));
     }
 
     try {
@@ -135,7 +58,7 @@ export function Profile() {
       setNewPassword('');
       setNewPasswordTouched(false);
       setNewPasswordConfirm('');
-      setPseudoStatus('idle');
+      pseudoField.reset();
     } catch {
       // server error — out of scope for this story
     }
@@ -153,16 +76,7 @@ export function Profile() {
         <h1>profil</h1>
         <Box>
           <form ref={formRef} action={handleSubmit} className={isPasswordChangeOpen ? 'expanded' : ''} noValidate>
-            <div className={pseudoWrapperClass(pseudoStatus)}>
-              <FormLine
-                name="pseudo"
-                value={pseudo}
-                onChange={handlePseudoChange}
-              />
-              {pseudoStatus === 'available' && <ValidIcon className="field-icon field-icon--valid" size={14} />}
-              {pseudoStatus === 'taken' && <InvalidIcon className="field-icon field-icon--invalid" size={14} />}
-            </div>
-            <FieldError error={pseudoError.error} onClear={pseudoError.clear} />
+            <PseudoField field={pseudoField} />
             <label htmlFor="changePassword">Changement de mot de passe ?</label>
             <input
               type="checkbox"
@@ -186,15 +100,11 @@ export function Profile() {
                     onBlur={() => setNewPasswordTouched(true)}
                   />
                 </div>
-                <div className={`collapsible${isPasswordChangeOpen && newPassword.length > 0 ? ' collapsible--open' : ''}`}>
-                  <ul className="password-criteria">
-                    {PASSWORD_CRITERIA.map(({ key, label }) => (
-                      <li key={key} className={criterionClass(pwResult[key], newPasswordTouched)}>
-                        {pwResult[key] ? '[x]' : '[ ]'} {label}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <PasswordCriteria
+                  password={newPassword}
+                  touched={newPasswordTouched}
+                  open={isPasswordChangeOpen && newPassword.length > 0}
+                />
                 <div className="field-wrapper">
                   <FormLine
                     name="newPasswordConfirm"

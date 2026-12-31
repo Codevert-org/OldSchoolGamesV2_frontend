@@ -1,4 +1,5 @@
-export const PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[!@#$%^&*()\-_=+[\]{}|;':",.<>?/\\]).{8,16}$/;
+// Même règle que le backend
+export const PSEUDO_MIN_LENGTH = 2;
 
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -7,7 +8,7 @@ export function validatePassword(value: string) {
     length: value.length >= 8 && value.length <= 16,
     uppercase: /[A-Z]/.test(value),
     lowercase: /[a-z]/.test(value),
-    digit: /[0-9]/.test(value),
+    digit: /\d/.test(value),
     special: /[!@#$%^&*()\-_=+[\]{}|;':",.<>?/\\]/.test(value),
   };
 }

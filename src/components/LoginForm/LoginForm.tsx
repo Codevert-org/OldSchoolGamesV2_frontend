@@ -1,4 +1,4 @@
-import { useRef, useState, useContext, type ChangeEvent } from 'react';
+import { useState, useContext, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Switch } from '../Switch/Switch';
 import { Box } from '../Box/Box';
@@ -8,58 +8,18 @@ import { CropperModal } from '../CropperModal/CropperModal';
 import './loginForm.css';
 import '../../assets/icons/icons.css';
 import { fetchAuth } from '../../services/auth.service';
-import { checkPseudoAvailable } from '../../services/users.service';
 import type { IAuthResponse } from '../../interfaces/IauthResponse';
+import { FieldError } from '../FieldError/FieldError';
 import { FormLine } from '../FormLine/FormLine';
+import { PasswordCriteria } from '../PasswordCriteria/PasswordCriteria';
+import { PseudoField } from '../PseudoField/PseudoField';
+import { useFieldError } from '../../hooks/useFieldError';
+import { usePseudoField } from '../../hooks/usePseudoField';
 import type { IApiError } from '../../interfaces/IApiError';
-import { validatePassword, createPseudoChecker, EMAIL_REGEX } from '../../utils/validation';
+import { toAvatarFile } from '../../utils/avatarFile';
+import { validatePassword, EMAIL_REGEX } from '../../utils/validation';
 import ValidIcon from '../../assets/icons/ValidIcon';
 import InvalidIcon from '../../assets/icons/InvalidIcon';
-
-const extension: { [index: string]: string } = {
-  'image/gif': 'gif',
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-};
-
-const PASSWORD_CRITERIA = [
-  { key: 'length',    label: '8–16 characters' },
-  { key: 'uppercase', label: 'Uppercase' },
-  { key: 'lowercase', label: 'Lowercase' },
-  { key: 'digit',     label: 'Number' },
-  { key: 'special',   label: 'Special character' },
-] as const;
-
-type ErrorState = { text: string; phase: 'visible' | 'exiting' } | null;
-
-function useFieldError() {
-  const [error, setError] = useState<ErrorState>(null);
-  const show = (text: string) => setError({ text, phase: 'visible' });
-  const dismiss = () => setError((prev) => prev ? { ...prev, phase: 'exiting' } : null);
-  const clear = () => setError(null);
-  return { error, show, dismiss, clear };
-}
-
-function FieldError({ error, onClear }: Readonly<{ error: ErrorState; onClear: () => void }>) {
-  return (
-    <div className={`collapsible${error ? ' collapsible--open' : ''}`}>
-      <div
-        className={`error-message${error?.phase === 'exiting' ? ' error-message--exit' : ''}`}
-        onAnimationEnd={() => { if (error?.phase === 'exiting') onClear(); }}
-      >
-        {error?.text}
-      </div>
-    </div>
-  );
-}
-
-type PseudoStatus = 'idle' | 'checking' | 'available' | 'taken';
-
-function pseudoWrapperClass(status: PseudoStatus): string {
-  if (status === 'taken') return 'field-wrapper field-error';
-  if (status === 'available') return 'field-wrapper field-valid';
-  return 'field-wrapper';
-}
 
 function emailWrapperClass(emailValid: boolean | null, isLogin: boolean): string {
   if (emailValid === false) return 'field-wrapper field-error';
@@ -79,12 +39,6 @@ function passwordConfirmWrapperClass(confirmValid: boolean | null): string {
   return 'field-wrapper';
 }
 
-function criterionClass(met: boolean, touched: boolean): string {
-  if (met) return 'criterion-ok';
-  if (touched) return 'criterion-ko';
-  return 'criterion-neutral';
-}
-
 export function LoginForm() {
   const appContext = useContext(AppContext);
   const navigate = useNavigate();
@@ -95,8 +49,7 @@ export function LoginForm() {
   const [avatarWarning, setAvatarWarning] = useState<string>('');
 
   // Register fields
-  const [pseudo, setPseudo] = useState('');
-  const [pseudoStatus, setPseudoStatus] = useState<PseudoStatus>('idle');
+  const pseudoField = usePseudoField();
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [passwordTouched, setPasswordTouched] = useState(false);
@@ -105,36 +58,14 @@ export function LoginForm() {
   const [emailValid, setEmailValid] = useState<boolean | null>(null);
   const [passwordConfirmValid, setPasswordConfirmValid] = useState<boolean | null>(null);
 
-  const pseudoError = useFieldError();
   const emailError = useFieldError();
   const passwordConfirmError = useFieldError();
-
-  const pseudoChecker = useRef(createPseudoChecker(checkPseudoAvailable));
 
   const switchIndex = () => {
     setfirstIsActive((prev) => !prev);
     setEmail('');
     setEmailValid(null);
     emailError.clear();
-  };
-
-  // --- Pseudo ---
-  const handlePseudoChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    setPseudo(value);
-    setPseudoStatus('idle');
-    if (pseudoError.error?.phase === 'visible') pseudoError.dismiss();
-    if (value.length < 1) return;
-    setPseudoStatus('checking');
-    pseudoChecker.current(value, (available) => {
-      if (available) {
-        setPseudoStatus('available');
-        pseudoError.dismiss();
-      } else {
-        setPseudoStatus('taken');
-        pseudoError.show('Pseudo déjà utilisé');
-      }
-    });
   };
 
   // --- Email ---
@@ -193,28 +124,13 @@ export function LoginForm() {
 
   // --- Form validity ---
   const loginFormValid = emailValid === true;
-  const pwResult = validatePassword(password);
-  const pwValid = Object.values(pwResult).every(Boolean);
+  const pwValid = Object.values(validatePassword(password)).every(Boolean);
   const registerFormValid =
-    pseudo.length >= 1 &&
-    pseudoStatus === 'available' &&
+    pseudoField.isValid &&
     pwValid &&
     password === passwordConfirm &&
     passwordConfirm.length > 0 &&
     emailValid === true;
-
-  // --- Avatar ---
-  async function setAvatar(formData: FormData) {
-    const blob = await fetch(croppedImage).then((r) => r.blob());
-    const mimeType = croppedImage.substring(
-      croppedImage.indexOf(':') + 1,
-      croppedImage.indexOf(';'),
-    );
-    const file = new File([blob], `avatar.${extension[mimeType]}`, {
-      type: mimeType || 'image/png',
-    });
-    formData.set('avatar', file);
-  }
 
   // --- Submit ---
   async function handleFetch(endpoint: 'login' | 'register', body: string | FormData) {
@@ -242,7 +158,7 @@ export function LoginForm() {
   };
 
   const handleRegister = async (formData: FormData) => {
-    if (croppedImage) await setAvatar(formData);
+    if (croppedImage) formData.set('avatar', await toAvatarFile(croppedImage));
     await handleFetch('register', formData);
   };
 
@@ -267,17 +183,7 @@ export function LoginForm() {
             {/* Pseudo — register only */}
             <div className="expandable">
               <div>
-                <div className={pseudoWrapperClass(pseudoStatus)}>
-                  <FormLine
-                    name="pseudo"
-                    required={!firstIsActive}
-                    value={pseudo}
-                    onChange={handlePseudoChange}
-                  />
-                  {pseudoStatus === 'available' && <ValidIcon className="field-icon field-icon--valid" size={14} />}
-                  {pseudoStatus === 'taken' && <InvalidIcon className="field-icon field-icon--invalid" size={14} />}
-                </div>
-                <FieldError error={pseudoError.error} onClear={pseudoError.clear} />
+                <PseudoField field={pseudoField} required={!firstIsActive} />
               </div>
             </div>
 
@@ -311,15 +217,11 @@ export function LoginForm() {
             </div>
 
             {/* Password criteria checklist — register only */}
-            <div className={`collapsible${!firstIsActive && passwordCriteriaVisible ? ' collapsible--open' : ''}`}>
-              <ul className="password-criteria">
-                {PASSWORD_CRITERIA.map(({ key, label }) => (
-                  <li key={key} className={criterionClass(pwResult[key], passwordTouched)}>
-                    {pwResult[key] ? '[x]' : '[ ]'} {label}
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <PasswordCriteria
+              password={password}
+              touched={passwordTouched}
+              open={!firstIsActive && passwordCriteriaVisible}
+            />
 
             {/* PasswordConfirm — register only */}
             <div className="expandable">
